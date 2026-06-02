@@ -3,13 +3,19 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Fuza Gestão de Manutenções Preventivas API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: maintenance
+    description: Maintenance management operations
+  - name: auth
+    description: Authentication operations
+  - name: upload
+    description: File upload operations
 paths:
   /healthz:
     get:
@@ -24,6 +30,352 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/login:
+    post:
+      operationId: authLogin
+      tags: [auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: authLogout
+      tags: [auth]
+      summary: Logout
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /auth/me:
+    get:
+      operationId: getAuthMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /upload/excel:
+    post:
+      operationId: uploadExcel
+      tags: [upload]
+      summary: Upload Excel file to replace maintenance data
+      responses:
+        "200":
+          description: File uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResult"
+        "400":
+          description: Invalid file
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /maintenance/summary:
+    get:
+      operationId: getMaintenanceSummary
+      tags: [maintenance]
+      summary: Get executive dashboard summary
+      description: Returns KPIs and charts data for the executive dashboard
+      parameters:
+        - name: month
+          in: query
+          schema:
+            type: ["integer", "null"]
+          description: Filter by month (1-12)
+        - name: year
+          in: query
+          schema:
+            type: ["integer", "null"]
+          description: Filter by year
+        - name: technicianId
+          in: query
+          schema:
+            type: ["string", "null"]
+          description: Filter by technician
+        - name: clientId
+          in: query
+          schema:
+            type: ["string", "null"]
+          description: Filter by client
+        - name: status
+          in: query
+          schema:
+            type: ["string", "null"]
+          description: Filter by status
+      responses:
+        "200":
+          description: Summary data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceSummary"
+
+  /maintenance/alerts:
+    get:
+      operationId: getMaintenanceAlerts
+      tags: [maintenance]
+      summary: Get alert center data
+      description: Returns urgent, delayed, and attention clients
+      responses:
+        "200":
+          description: Alert data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertCenter"
+
+  /maintenance/operational-route:
+    get:
+      operationId: getOperationalRoute
+      tags: [maintenance]
+      summary: Get operational route list
+      description: Returns ordered list for execution (urgentes first, then atrasados, then by next due date)
+      parameters:
+        - name: technicianId
+          in: query
+          schema:
+            type: ["string", "null"]
+        - name: clientId
+          in: query
+          schema:
+            type: ["string", "null"]
+        - name: region
+          in: query
+          schema:
+            type: ["string", "null"]
+      responses:
+        "200":
+          description: Operational route
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OperationalRouteItem"
+
+  /maintenance/route-overrides:
+    get:
+      operationId: getRouteOverrides
+      tags: [maintenance]
+      summary: Get all route overrides
+      description: Returns all manual overrides set by admin/coordinator for the operational route
+      responses:
+        "200":
+          description: Route overrides map (keyed by clientId)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  $ref: "#/components/schemas/RouteOverride"
+
+  /maintenance/route-overrides/{clientId}:
+    put:
+      operationId: setRouteOverride
+      tags: [maintenance]
+      summary: Set route override for a client
+      description: Admin or coordinator sets a manual override for a client in the route
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouteOverrideInput"
+      responses:
+        "200":
+          description: Override saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteRouteOverride
+      tags: [maintenance]
+      summary: Remove route override for a client
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Override removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /maintenance/technicians:
+    get:
+      operationId: getTechnicians
+      tags: [maintenance]
+      summary: Get active technicians stats
+      description: Returns productivity and execution stats for active technicians only
+      parameters:
+        - name: month
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: year
+          in: query
+          schema:
+            type: ["integer", "null"]
+      responses:
+        "200":
+          description: Technicians data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TechniciansData"
+
+  /maintenance/clients:
+    get:
+      operationId: getClients
+      tags: [maintenance]
+      summary: Get client list with statuses
+      description: Returns all clients with their current status, last maintenance, and history
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: ["string", "null"]
+        - name: search
+          in: query
+          schema:
+            type: ["string", "null"]
+      responses:
+        "200":
+          description: Client data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClientStatus"
+
+  /maintenance/calendar:
+    get:
+      operationId: getMaintenanceCalendar
+      tags: [maintenance]
+      summary: Get annual calendar data
+      description: Returns maintenance status for each client for each month of the year
+      parameters:
+        - name: year
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: clientId
+          in: query
+          schema:
+            type: ["string", "null"]
+      responses:
+        "200":
+          description: Calendar data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarData"
+
+  /maintenance/planning:
+    get:
+      operationId: getMaintenancePlanning
+      tags: [maintenance]
+      summary: Get future planning data
+      description: Returns planned maintenances for next 30, 60 and 90 days
+      responses:
+        "200":
+          description: Planning data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanningData"
+
+  /maintenance/critical-clients:
+    get:
+      operationId: getCriticalClients
+      tags: [maintenance]
+      summary: Get critical clients list
+      description: Returns clients with recurring delays, open pendencies, ordered by criticality
+      responses:
+        "200":
+          description: Critical clients
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CriticalClient"
+
+  /maintenance/filters:
+    get:
+      operationId: getFilterOptions
+      tags: [maintenance]
+      summary: Get filter options
+      description: Returns list of available clients, technicians, regions, years for filter dropdowns
+      responses:
+        "200":
+          description: Filter options
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilterOptions"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +386,461 @@ components:
       required:
         - status
 
+    MaintenanceSummary:
+      type: object
+      required:
+        - totalClients
+        - totalMaintenancesYear
+        - maintenancesDone
+        - maintenancesInProgress
+        - maintenancesPending
+        - clientsOnTime
+        - clientsDelayed
+        - clientsUrgent
+        - clientsAttention
+        - completionPercentageMonth
+        - monthlyEvolution
+        - statusDistribution
+        - technicianDistribution
+      properties:
+        totalClients:
+          type: integer
+        totalMaintenancesYear:
+          type: integer
+        maintenancesDone:
+          type: integer
+        maintenancesInProgress:
+          type: integer
+        maintenancesPending:
+          type: integer
+        clientsOnTime:
+          type: integer
+        clientsDelayed:
+          type: integer
+        clientsUrgent:
+          type: integer
+        clientsAttention:
+          type: integer
+        completionPercentageMonth:
+          type: number
+        monthlyEvolution:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthlyCount"
+        statusDistribution:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusCount"
+        technicianDistribution:
+          type: array
+          items:
+            $ref: "#/components/schemas/TechnicianCount"
+
+    MonthlyCount:
+      type: object
+      required: [month, monthName, total, done, pending]
+      properties:
+        month:
+          type: integer
+        monthName:
+          type: string
+        total:
+          type: integer
+        done:
+          type: integer
+        pending:
+          type: integer
+
+    StatusCount:
+      type: object
+      required: [status, count]
+      properties:
+        status:
+          type: string
+        count:
+          type: integer
+
+    TechnicianCount:
+      type: object
+      required: [technician, count]
+      properties:
+        technician:
+          type: string
+        count:
+          type: integer
+
+    AlertCenter:
+      type: object
+      required: [urgentes, atrasados, atencao, totalUrgentes, totalAtrasados, totalAtencao]
+      properties:
+        urgentes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertItem"
+        atrasados:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertItem"
+        atencao:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlertItem"
+        totalUrgentes:
+          type: integer
+        totalAtrasados:
+          type: integer
+        totalAtencao:
+          type: integer
+
+    AlertItem:
+      type: object
+      required: [clientId, clientName, daysWithoutMaintenance, status, lastMaintenance, technician]
+      properties:
+        clientId:
+          type: string
+        clientName:
+          type: string
+        address:
+          type: ["string", "null"]
+        daysWithoutMaintenance:
+          type: integer
+        status:
+          type: string
+        lastMaintenance:
+          type: ["string", "null"]
+        technician:
+          type: string
+
+    RouteOverrideInput:
+      type: object
+      properties:
+        technicianId:
+          type: ["string", "null"]
+        notes:
+          type: ["string", "null"]
+        scheduledDate:
+          type: ["string", "null"]
+          description: ISO date string YYYY-MM-DD
+        manualPriority:
+          type: ["boolean", "null"]
+          description: Bump to top of route list
+
+    RouteOverride:
+      type: object
+      required: [clientId, updatedAt, updatedBy]
+      properties:
+        clientId:
+          type: string
+        technicianId:
+          type: ["string", "null"]
+        notes:
+          type: ["string", "null"]
+        scheduledDate:
+          type: ["string", "null"]
+        manualPriority:
+          type: ["boolean", "null"]
+        updatedAt:
+          type: string
+        updatedBy:
+          type: string
+
+    OperationalRouteItem:
+      type: object
+      required: [clientId, clientName, technician, daysWithoutMaintenance, status, priority]
+      properties:
+        clientId:
+          type: string
+        clientName:
+          type: string
+        address:
+          type: ["string", "null"]
+        region:
+          type: ["string", "null"]
+        technician:
+          type: string
+        lastMaintenance:
+          type: ["string", "null"]
+        daysWithoutMaintenance:
+          type: integer
+        status:
+          type: string
+        priority:
+          type: integer
+
+    TechniciansData:
+      type: object
+      required: [technicians, monthlyHistory]
+      properties:
+        technicians:
+          type: array
+          items:
+            $ref: "#/components/schemas/TechnicianStats"
+        monthlyHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/TechnicianMonthlyHistory"
+
+    TechnicianStats:
+      type: object
+      required: [id, name, totalDone, percentageDone, totalDelayed, totalInProgress, productivityRank, monthlyRank]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        totalDone:
+          type: integer
+        percentageDone:
+          type: number
+        totalDelayed:
+          type: integer
+        totalInProgress:
+          type: integer
+        productivityRank:
+          type: integer
+        monthlyRank:
+          type: integer
+
+    TechnicianMonthlyHistory:
+      type: object
+      required: [technicianId, technicianName, month, monthName, count]
+      properties:
+        technicianId:
+          type: string
+        technicianName:
+          type: string
+        month:
+          type: integer
+        monthName:
+          type: string
+        count:
+          type: integer
+
+    ClientStatus:
+      type: object
+      required: [clientId, clientName, lastMaintenance, nextExpected, totalThisYear, pendencies, status]
+      properties:
+        clientId:
+          type: string
+        clientName:
+          type: string
+        address:
+          type: ["string", "null"]
+        region:
+          type: ["string", "null"]
+        technician:
+          type: string
+        lastMaintenance:
+          type: ["string", "null"]
+        nextExpected:
+          type: ["string", "null"]
+        totalThisYear:
+          type: integer
+        pendencies:
+          type: integer
+        status:
+          type: string
+        daysWithoutMaintenance:
+          type: integer
+
+    CalendarData:
+      type: object
+      required: [year, clients, months]
+      properties:
+        year:
+          type: integer
+        clients:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarClient"
+        months:
+          type: array
+          items:
+            type: string
+
+    CalendarClient:
+      type: object
+      required: [clientId, clientName, monthlyStatus]
+      properties:
+        clientId:
+          type: string
+        clientName:
+          type: string
+        monthlyStatus:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthStatus"
+
+    MonthStatus:
+      type: object
+      required: [month, status]
+      properties:
+        month:
+          type: integer
+        status:
+          type: string
+        date:
+          type: ["string", "null"]
+
+    PlanningData:
+      type: object
+      required: [next30, next60, next90]
+      properties:
+        next30:
+          $ref: "#/components/schemas/PlanningPeriod"
+        next60:
+          $ref: "#/components/schemas/PlanningPeriod"
+        next90:
+          $ref: "#/components/schemas/PlanningPeriod"
+
+    PlanningPeriod:
+      type: object
+      required: [totalExpected, clients, technicians]
+      properties:
+        totalExpected:
+          type: integer
+        clients:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanningClientItem"
+        technicians:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanningTechnicianItem"
+
+    PlanningClientItem:
+      type: object
+      required: [clientId, clientName, expectedDate, technician]
+      properties:
+        clientId:
+          type: string
+        clientName:
+          type: string
+        expectedDate:
+          type: string
+        technician:
+          type: string
+        status:
+          type: ["string", "null"]
+
+    PlanningTechnicianItem:
+      type: object
+      required: [technicianId, technicianName, expectedCount]
+      properties:
+        technicianId:
+          type: string
+        technicianName:
+          type: string
+        expectedCount:
+          type: integer
+
+    CriticalClient:
+      type: object
+      required: [clientId, clientName, recurringDelays, openPendencies, daysWithoutMaintenance, criticalityScore, status]
+      properties:
+        clientId:
+          type: string
+        clientName:
+          type: string
+        address:
+          type: ["string", "null"]
+        technician:
+          type: string
+        recurringDelays:
+          type: integer
+        openPendencies:
+          type: integer
+        daysWithoutMaintenance:
+          type: integer
+        lastMaintenance:
+          type: ["string", "null"]
+        criticalityScore:
+          type: number
+        status:
+          type: string
+
+    FilterOptions:
+      type: object
+      required: [clients, technicians, regions, years, statuses]
+      properties:
+        clients:
+          type: array
+          items:
+            $ref: "#/components/schemas/IdNamePair"
+        technicians:
+          type: array
+          items:
+            $ref: "#/components/schemas/IdNamePair"
+        regions:
+          type: array
+          items:
+            type: string
+        years:
+          type: array
+          items:
+            type: integer
+        statuses:
+          type: array
+          items:
+            type: string
+
+    IdNamePair:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+
+    LoginInput:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+
+    AuthUser:
+      type: object
+      required: [id, username, name, role]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          description: "admin | coordenador | tecnico"
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    SuccessResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: ["string", "null"]
+
+    UploadResult:
+      type: object
+      required: [success, recordsImported, fileName]
+      properties:
+        success:
+          type: boolean
+        recordsImported:
+          type: integer
+        fileName:
+          type: string
+        message:
+          type: ["string", "null"]

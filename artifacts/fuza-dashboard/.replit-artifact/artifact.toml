@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Fuza — Gestão de Manutenções Preventivas"
+version = "1.0.0"
+id = "artifacts/fuza-dashboard"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22963
+
+[services.development]
+run = "pnpm --filter @workspace/fuza-dashboard run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/fuza-dashboard", "run", "build" ]
+publicDir = "artifacts/fuza-dashboard/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22963"
+BASE_PATH = "/"
