@@ -1,6 +1,6 @@
 // @refresh reset
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
-import { useGetAuthMe, useAuthLogin, useAuthLogout } from "@workspace/api-client-react";
+import { useGetAuthMe } from "@workspace/api-client-react";
 import type { AuthUser } from "@workspace/api-client-react";
 import { getGetAuthMeQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,27 +20,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
 
-  const { data, isLoading, error } = useGetAuthMe({
+  const { data, isLoading } = useGetAuthMe({
     query: { queryKey: getGetAuthMeQueryKey(), retry: false },
   });
 
+  // Restore session on page load when /auth/me succeeds.
+  // Do NOT clear user on error — only logout() should do that.
   useEffect(() => {
     if (data) setUser(data);
-    if (error) setUser(null);
-  }, [data, error]);
-
-  const loginMutation = useAuthLogin();
-  const logoutMutation = useAuthLogout();
+  }, [data]);
 
   const login = async (username: string, password: string) => {
-    const result = await loginMutation.mutateAsync({ data: { username, password } });
+    const resp = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ username, password }),
+    });
+
+    if (!resp.ok) {
+      throw new Error("Usuário ou senha inválidos");
+    }
+
+    const result: AuthUser = await resp.json();
     setUser(result);
-    queryClient.invalidateQueries({ queryKey: getGetAuthMeQueryKey() });
     setLocation("/dashboard");
   };
 
   const logout = async () => {
-    await logoutMutation.mutateAsync();
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "include",
+    });
     setUser(null);
     queryClient.clear();
     setLocation("/login");
