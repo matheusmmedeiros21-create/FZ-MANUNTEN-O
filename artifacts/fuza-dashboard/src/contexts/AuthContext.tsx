@@ -1,5 +1,5 @@
+// @refresh reset
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { useGetAuthMe, useAuthLogin, useAuthLogout } from "@workspace/api-client-react";
 import type { AuthUser } from "@workspace/api-client-react";
 import { getGetAuthMeQueryKey } from "@workspace/api-client-react";
@@ -34,9 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (username: string, password: string) => {
     const result = await loginMutation.mutateAsync({ data: { username, password } });
-    flushSync(() => {
-      setUser(result);
-    });
+    setUser(result);
     queryClient.invalidateQueries({ queryKey: getGetAuthMeQueryKey() });
     setLocation("/dashboard");
   };
