@@ -1,12 +1,17 @@
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, AlertTriangle, Route, Users, Building2,
-  Calendar, BarChart3, AlertOctagon, Map, Upload, LogOut, Menu, X
+  Calendar, BarChart3, AlertOctagon, Map, Upload, LogOut, Menu, RefreshCw
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useQueryClient } from "@tanstack/react-query";
 import { useGetMaintenanceAlerts } from "@workspace/api-client-react";
-import { getGetMaintenanceAlertsQueryKey } from "@workspace/api-client-react";
+import {
+  getGetMaintenanceAlertsQueryKey,
+  getGetMaintenanceSummaryQueryKey,
+  getGetClientsQueryKey,
+} from "@workspace/api-client-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -33,12 +38,28 @@ export function Layout({ children }: LayoutProps) {
   const { user, logout } = useAuth();
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: alerts } = useGetMaintenanceAlerts({
     query: { queryKey: getGetMaintenanceAlertsQueryKey(), refetchInterval: 60000 },
   });
 
   const totalAlerts = (alerts?.totalUrgentes ?? 0) + (alerts?.totalAtrasados ?? 0);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await fetch("/api/upload/refresh", { method: "POST", credentials: "include" });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getGetMaintenanceSummaryQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetMaintenanceAlertsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetClientsQueryKey() }),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const allItems = [
     ...navItems,
@@ -135,12 +156,28 @@ export function Layout({ children }: LayoutProps) {
 
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Mobile header */}
-        <header className="md:hidden flex items-center px-4 py-3 border-b border-border bg-background">
-          <button onClick={() => setMobileOpen(true)} className="p-1 rounded hover:bg-muted">
-            <Menu size={20} />
+        {/* Top header (desktop + mobile) */}
+        <header className="flex items-center justify-between px-4 py-2 border-b border-border bg-background">
+          <div className="flex items-center gap-2">
+            <button onClick={() => setMobileOpen(true)} className="md:hidden p-1 rounded hover:bg-muted">
+              <Menu size={20} />
+            </button>
+            <span className="md:hidden font-semibold text-sm ml-1">Fuza</span>
+          </div>
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className={cn(
+              "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors border",
+              refreshing
+                ? "text-muted-foreground border-border cursor-wait"
+                : "text-primary border-primary/30 hover:bg-primary/5"
+            )}
+            title="Recarregar dados do arquivo Excel"
+          >
+            <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
+            {refreshing ? "Atualizando..." : "Atualizar dados"}
           </button>
-          <span className="ml-3 font-semibold text-sm">Fuza</span>
         </header>
 
         <main className="flex-1 overflow-auto">

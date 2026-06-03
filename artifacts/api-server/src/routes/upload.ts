@@ -48,4 +48,15 @@ router.post("/upload/excel", upload.single("file"), async (req, res): Promise<vo
   }
 });
 
+router.post("/upload/refresh", async (req, res): Promise<void> => {
+  try {
+    clearCache();
+    const records = loadMaintenanceRecords();
+    res.json({ success: true, records: records.length, message: `${records.length} registros carregados` });
+  } catch (err) {
+    req.log.error({ err }, "Failed to refresh data");
+    res.status(500).json({ error: "Falha ao atualizar dados" });
+  }
+});
+
 export default router;
