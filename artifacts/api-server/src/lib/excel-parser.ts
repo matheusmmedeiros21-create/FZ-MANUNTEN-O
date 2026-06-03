@@ -58,6 +58,15 @@ function parseExcelDate(raw: unknown): Date | null {
   return null;
 }
 
+function slugify(str: string): string {
+  return str
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+}
+
 let _cache: MaintenanceRecord[] | null = null;
 let _cacheTime = 0;
 const CACHE_TTL = 30_000; // 30 seconds
@@ -67,18 +76,69 @@ export function clearCache(): void {
   _cacheTime = 0;
 }
 
-export function loadMaintenanceRecords(): MaintenanceRecord[] {
-  const now = Date.now();
-  if (_cache && now - _cacheTime < CACHE_TTL) return _cache;
-
-  const filePath = findExcelFile();
-  const wb = XLSX.readFile(filePath, { cellDates: false });
-  const sheetName = wb.SheetNames[0];
-  const ws = wb.Sheets[sheetName];
+// ─── New format: workbook contains a "BASE_DADOS" sheet ──────────────────────
+// Headers at row 6 (0-indexed), data starts at row 7
+// Col 0: CÓDIGO, 1: DATA, 2: TÉCNICO, 3: CLIENTE, 4: STATUS TAREFA,
+// Col 5: FIN., 6: PRIORIDADE, 7: DURAÇÃO, 8: BAIRRO, 9: PENDÊNCIAS, 10: ENDEREÇO
+function loadFromNewFormat(ws: XLSX.WorkSheet): MaintenanceRecord[] {
   const range = XLSX.utils.decode_range(ws["!ref"] ?? "A1:A1");
+  const DATA_START = 7; // row index after header at row 6
 
-  // Row 5 (index) = headers, data starts at row 6
-  const HEADER_ROW = 5;
+  const records: MaintenanceRecord[] = [];
+
+  for (let r = DATA_START; r <= range.e.r; r++) {
+    const get = (c: number): unknown => {
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      return cell ? cell.v : undefined;
+    };
+
+    const taskId = String(get(0) ?? "").trim();
+    if (!taskId || taskId === "undefined") continue;
+
+    const clientName = String(get(3) ?? "").trim();
+    if (!clientName) continue;
+
+    const technicianRaw = String(get(2) ?? "").trim();
+    const isRemoved = technicianRaw.includes("- Removido") || technicianRaw.includes("Removido");
+    const technicianName = technicianRaw.replace(/\s*-\s*Removido/i, "").trim();
+
+    const statusRaw = String(get(4) ?? "").trim();
+    const finalizada: "Concluída" | "Não Finalizada" =
+      statusRaw === "Concluída" ? "Concluída" : "Não Finalizada";
+
+    const durationRaw = String(get(7) ?? "").trim();
+    // Convert HH:MM:SS duration string to minutes label, keep raw if not parsable
+    const duration = durationRaw === "—" ? "" : durationRaw;
+
+    const pendenciasRaw = String(get(9) ?? "").trim();
+    const pendencias = pendenciasRaw === "—" ? "" : pendenciasRaw;
+
+    records.push({
+      taskId,
+      date: parseExcelDate(get(1)),
+      hour: "",
+      technicianRaw,
+      technicianName,
+      isRemoved,
+      clientName,
+      clientId: slugify(clientName) || taskId,
+      address: String(get(10) ?? "").trim(),
+      priority: String(get(6) ?? "").trim(),
+      finalizada,
+      checkInDate: null,
+      checkOutDate: null,
+      duration,
+      pendencias,
+      orientacao: "",
+    });
+  }
+
+  return records;
+}
+
+// ─── Old format: single sheet, header at row 5, data at row 6 ────────────────
+function loadFromOldFormat(ws: XLSX.WorkSheet): MaintenanceRecord[] {
+  const range = XLSX.utils.decode_range(ws["!ref"] ?? "A1:A1");
   const DATA_START = 6;
 
   const records: MaintenanceRecord[] = [];
@@ -92,9 +152,6 @@ export function loadMaintenanceRecords(): MaintenanceRecord[] {
     const taskId = String(get(0) ?? "");
     if (!taskId || taskId === "undefined") continue;
 
-    const rawDate = get(3);
-    const date = parseExcelDate(rawDate);
-
     const technicianRaw = String(get(7) ?? "");
     const isRemoved = technicianRaw.includes("- Removido") || technicianRaw.includes("Removido");
     const technicianName = technicianRaw.replace(/\s*-\s*Removido/i, "").trim();
@@ -105,7 +162,7 @@ export function loadMaintenanceRecords(): MaintenanceRecord[] {
 
     records.push({
       taskId,
-      date,
+      date: parseExcelDate(get(3)),
       hour: String(get(4) ?? ""),
       technicianRaw,
       technicianName,
@@ -121,6 +178,27 @@ export function loadMaintenanceRecords(): MaintenanceRecord[] {
       pendencias: String(get(39) ?? ""),
       orientacao: String(get(15) ?? ""),
     });
+  }
+
+  return records;
+}
+
+export function loadMaintenanceRecords(): MaintenanceRecord[] {
+  const now = Date.now();
+  if (_cache && now - _cacheTime < CACHE_TTL) return _cache;
+
+  const filePath = findExcelFile();
+  const wb = XLSX.readFile(filePath, { cellDates: false });
+
+  let records: MaintenanceRecord[];
+
+  if (wb.SheetNames.includes("BASE_DADOS")) {
+    // New multi-sheet format (Fuza dashboard workbook)
+    records = loadFromNewFormat(wb.Sheets["BASE_DADOS"]);
+  } else {
+    // Old single-sheet raw export
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    records = loadFromOldFormat(ws);
   }
 
   _cache = records;

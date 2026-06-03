@@ -168,7 +168,7 @@ export default function MapaPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os técnicos</SelectItem>
-              {(filters?.technicians ?? []).map((t) => (
+              {(filters?.technicians ?? []).filter((t) => !!t.id).map((t) => (
                 <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
               ))}
             </SelectContent>
