@@ -76,11 +76,31 @@ export function clearCache(): void {
   _cacheTime = 0;
 }
 
+// ─── New format: read removed technicians from the "Técnicos" sheet ──────────
+// Row 6: headers (POS., TÉCNICO, TOTAL, CONCLUÍDAS, PENDENTES, ATRASOS, TEMPO MÉD., EFICIÊNCIA, STATUS)
+// Rows 7+: data — STATUS column (col 8) is "❌ Removido" for removed technicians
+function getRemovedTechnicians(wb: XLSX.WorkBook): Set<string> {
+  const removed = new Set<string>();
+  const ws = wb.Sheets["Técnicos"];
+  if (!ws) return removed;
+  const range = XLSX.utils.decode_range(ws["!ref"] ?? "A1:A1");
+  for (let r = 7; r <= range.e.r; r++) {
+    const nameCell = ws[XLSX.utils.encode_cell({ r, c: 1 })];
+    const statusCell = ws[XLSX.utils.encode_cell({ r, c: 8 })];
+    if (!nameCell || !statusCell) continue;
+    const status = String(statusCell.v).toLowerCase();
+    if (status.includes("removido")) {
+      removed.add(String(nameCell.v).trim());
+    }
+  }
+  return removed;
+}
+
 // ─── New format: workbook contains a "BASE_DADOS" sheet ──────────────────────
 // Headers at row 6 (0-indexed), data starts at row 7
 // Col 0: CÓDIGO, 1: DATA, 2: TÉCNICO, 3: CLIENTE, 4: STATUS TAREFA,
 // Col 5: FIN., 6: PRIORIDADE, 7: DURAÇÃO, 8: BAIRRO, 9: PENDÊNCIAS, 10: ENDEREÇO
-function loadFromNewFormat(ws: XLSX.WorkSheet): MaintenanceRecord[] {
+function loadFromNewFormat(ws: XLSX.WorkSheet, removedTechnicians: Set<string>): MaintenanceRecord[] {
   const range = XLSX.utils.decode_range(ws["!ref"] ?? "A1:A1");
   const DATA_START = 7; // row index after header at row 6
 
@@ -99,8 +119,9 @@ function loadFromNewFormat(ws: XLSX.WorkSheet): MaintenanceRecord[] {
     if (!clientName) continue;
 
     const technicianRaw = String(get(2) ?? "").trim();
-    const isRemoved = technicianRaw.includes("- Removido") || technicianRaw.includes("Removido");
-    const technicianName = technicianRaw.replace(/\s*-\s*Removido/i, "").trim();
+    const cleanedName = technicianRaw.replace(/\s*-\s*Removido/i, "").trim();
+    const isRemoved = technicianRaw.toLowerCase().includes("removido") || removedTechnicians.has(cleanedName);
+    const technicianName = cleanedName;
 
     const statusRaw = String(get(4) ?? "").trim();
     const finalizada: "Concluída" | "Não Finalizada" =
@@ -194,7 +215,8 @@ export function loadMaintenanceRecords(): MaintenanceRecord[] {
 
   if (wb.SheetNames.includes("BASE_DADOS")) {
     // New multi-sheet format (Fuza dashboard workbook)
-    records = loadFromNewFormat(wb.Sheets["BASE_DADOS"]);
+    const removed = getRemovedTechnicians(wb);
+    records = loadFromNewFormat(wb.Sheets["BASE_DADOS"], removed);
   } else {
     // Old single-sheet raw export
     const ws = wb.Sheets[wb.SheetNames[0]];
